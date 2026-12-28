@@ -18,6 +18,7 @@ NUMBER_WORDS = {
     )
 }
 PARTIAL_THRESHOLD = 0.60
+ENTAILMENT_THRESHOLD = 0.90
 
 # Keep ranges, fractions and compound numbers together as literal tokens.
 # Only a standalone number can then trigger the week-to-day conversion.
@@ -39,39 +40,53 @@ def sentences(text):
     return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
 
 
-def content_words(sentence):
-    text = re.sub(r"\b(?:cannot|\w+n['’]t)\b", "not", sentence.casefold())
+def normalize_numbers(tokens):
     words = []
-    for token in TOKENS.findall(text):
-        if token in {"week", "weeks"} and words and words[-1].isdecimal():
+    for token in tokens:
+        word = token.casefold()
+        if word in {"week", "weeks"} and words and words[-1].isdecimal():
             words[-1] = str(int(words[-1]) * 7)
             token = "days"
-        words.append(NUMBER_WORDS.get(token, token))
-    return set(words) - STOPWORDS
+        words.append(NUMBER_WORDS.get(word, token))
+    return words
+
+
+def content_words(sentence):
+    text = re.sub(r"\b(?:cannot|\w+n['’]t)\b", "not", sentence.casefold())
+    return set(normalize_numbers(TOKENS.findall(text))) - STOPWORDS
+
+
+def nli_text(sentence):
+    # Retain word order, punctuation and stopwords for the model.
+    parts = re.split(f"({TOKENS.pattern})", sentence, flags=re.IGNORECASE)
+    parts[1::2] = normalize_numbers(parts[1::2])
+    return "".join(parts)
 
 
 def numbers(words):
     return {word for word in words if word[0].isdigit()}
 
 
-def judge(claim, references):
+def judge(claim, references, nli=None):
     words = content_words(claim)
-    evidence, ref = max(
+    candidate, ref = max(
         references, key=lambda pair: len(words & pair[1]), default=("", set())
     )
     matches = len(words & ref)
+    evidence = candidate if matches else ""
     score = matches / len(words) if words else 0
     ref_numbers = numbers(ref)
+    number_conflict = bool(ref_numbers) and not numbers(words).issubset(ref_numbers)
+    negation_conflict = bool(words & NEGATIONS) != bool(ref & NEGATIONS)
     reason = f"{matches}/{len(words)} content words matched"
 
     if matches == 0:
         verdict = "unsupported"
-        evidence = ""
         if not words:
             reason = "No content words"
-    elif ref_numbers and not numbers(words).issubset(ref_numbers):
+    elif number_conflict:
         verdict, reason = "unsupported", "Conflicting numbers"
-    elif bool(words & NEGATIONS) != bool(ref & NEGATIONS):
+    elif negation_conflict:
         verdict, reason = "unsupported", "Conflicting negation"
     elif score == 1:
         verdict = "supported"
@@ -80,13 +95,25 @@ def judge(claim, references):
     else:
         verdict = "unsupported"
 
+    if (
+        nli is not None and verdict != "supported"
+        and words and ref and not (number_conflict or negation_conflict)
+    ):
+        scores = nli(nli_text(candidate), nli_text(claim))
+        if (
+            scores and max(scores, key=scores.get) == "entailment"
+            and scores["entailment"] >= ENTAILMENT_THRESHOLD
+        ):
+            verdict, evidence = "supported", candidate
+            reason = f"NLI entailment ({scores['entailment']:.1%})"
+
     return {"claim": claim, "verdict": verdict, "evidence": evidence, "reason": reason}
 
 
-def check(reference, answer, required=""):
+def check(reference, answer, required="", *, nli=None):
     references = [(s, content_words(s)) for s in sentences(reference)]
     answer_sentences = sentences(answer)
-    claims = [judge(claim, references) for claim in answer_sentences]
+    claims = [judge(claim, references, nli) for claim in answer_sentences]
     facts = [line.strip() for line in required.splitlines() if line.strip()]
     if not facts:
         return claims
@@ -95,7 +122,7 @@ def check(reference, answer, required=""):
     evidence = [(s, content_words(s)) for s in answer_sentences]
     coverage = []
     for fact in facts:
-        result = judge(fact, evidence)
+        result = judge(fact, evidence, nli)
         status = "covered" if result["verdict"] == "supported" else "missing"
         coverage.append({"fact": fact, "status": status, "reason": result["reason"]})
     return {"claims": claims, "required_facts": coverage}
@@ -106,9 +133,19 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("answer", type=Path)
     parser.add_argument("--required", type=Path, metavar="FILE", help="One required fact per line")
+    parser.add_argument("--nli", action="store_true", help="Check rewordings with a local NLI model")
     args = parser.parse_args()
     reference = args.reference.read_text(encoding="utf-8")
     answer = args.answer.read_text(encoding="utf-8")
     required = args.required.read_text(encoding="utf-8") if args.required else ""
-    results = check(reference, answer, required)
+    nli = None
+    if args.nli:
+        try:
+            from local_nli import load_scorer
+            nli = load_scorer()
+        except ImportError:
+            parser.error("--nli needs optional packages. Run python -m pip install -r requirements-nli.txt")
+        except OSError as exc:
+            parser.error(f"Unable to load the local NLI model: {exc}")
+    results = check(reference, answer, required, nli=nli)
     print(json.dumps(results, ensure_ascii=False, indent=2))

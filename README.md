@@ -28,6 +28,24 @@ The checker compares each fact with the answer's sentences using the same rules 
 
 With facts, the CLI returns the usual results under `claims` and a `required_facts` list with each fact, status and reason. Omit the file or leave it blank to get the original list of claims.
 
+## Recognize rewordings with `--nli` (CLI only)
+
+The optional flag uses [DeBERTa v3 xsmall](https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall) on your CPU. The first run downloads about 96 MB of model and tokenizer files from Hugging Face. Later runs can use the local cache offline. Your text stays on your machine.
+
+To use the tested Python 3.12 setup, run these commands from the repository root.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-nli.txt
+.venv/bin/python checker.py examples/reference.txt examples/answers.txt --nli
+```
+
+You can combine `--nli` with `--required`. The browser demo and the CLI without `--nli` use only the original rules and need none of these packages.
+
+After normalizing numbers and weeks, the model checks whether the best matching sentence implies the claim or required fact. Only a top prediction of entailment with at least 90% confidence can upgrade `partial` or `unsupported` to `supported`. Neutral and contradiction predictions leave the verdict unchanged. Conflicting numbers or negation always block an upgrade. Pairs longer than 512 model tokens keep their original verdict.
+
+For example, given “You can keep a book for 14 days”, the model supports “You may hold on to a book for two weeks”. Adding “at any branch” to the original claim remains `partial`, and changing the loan period to 30 days remains `unsupported`.
+
 ## Rules
 
 1. Split both texts at a period, question mark or exclamation mark followed by whitespace. Keep clauses together.
@@ -47,10 +65,10 @@ A reworded fact may be marked `missing` even when the answer includes it.
 
 The checker leaves ranges (“2 to 3 weeks”), fractions (“1/2 week”) and compound number words (“twenty-one weeks”) as written. It compares these expressions literally and does no arithmetic on them. Equivalent wording can therefore get a different verdict.
 
-The checker still misses rewordings such as “hold on to” for “keep”. It marks “You may hold on to a book for two weeks” as **partial** against “You can keep a book for 14 days”. After conversion, “book”, “14” and “days” match, but “hold” does not (3/4, or 75%).
+The default checker misses rewordings such as “hold on to” for “keep”. It marks “You may hold on to a book for two weeks” as **partial** against “You can keep a book for 14 days”. After conversion, “book”, “14” and “days” match, but “hold” does not (3/4, or 75%). The optional model can also make mistakes, even at high confidence.
 
 Word overlap can also miss omitted restrictions and changes in word order.
 
 ## Tests
 
-Run `python3 -m unittest -v` to check the three library answers in `examples.json` and the sentence and scoring rules.
+Run `python3 -m unittest -v` for the standard-library tests. To include the real model test for claims and required facts, run `RUN_NLI_TESTS=1 .venv/bin/python -m unittest -v` after the optional setup.
