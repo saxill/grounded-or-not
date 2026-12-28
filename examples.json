@@ -1,0 +1,6 @@
+{
+  "reference": "You can keep a book for 14 days. Food is not allowed in the reading room.",
+  "supported": "You can keep a book for 14 days.",
+  "unsupported": "You can keep a book for 30 days.",
+  "partial": "You can keep a book for 14 days at any branch."
+}
