@@ -40,6 +40,29 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "unsupported")
         self.assertEqual(result["evidence"], "")
 
+    def test_required_fact_covered(self):
+        answer = "The library is open. You can keep a book for two weeks."
+        fact = EXAMPLES["supported"]
+        result = check(EXAMPLES["reference"], answer, fact)
+        self.assertEqual(result["claims"], check(EXAMPLES["reference"], answer))
+        self.assertEqual(result["required_facts"][0]["status"], "covered")
+
+    def test_required_facts_missing(self):
+        omitted = "Food is not allowed in the reading room."
+        partial = EXAMPLES["partial"]
+        required = f"{omitted}\n\n{partial}"
+        result = check(EXAMPLES["reference"], EXAMPLES["supported"], required)
+        self.assertEqual(
+            [(r["fact"], r["status"]) for r in result["required_facts"]],
+            [(omitted, "missing"), (partial, "missing")],
+        )
+
+    def test_required_fact_conflicting_number(self):
+        result = check(EXAMPLES["reference"], EXAMPLES["unsupported"], EXAMPLES["supported"])
+        fact, = result["required_facts"]
+        self.assertEqual(fact["status"], "missing")
+        self.assertEqual(fact["reason"], "Conflicting numbers")
+
     def test_week_range(self):
         for span in ("2 to 3", "2-3", "2–3", "two to three", "between 2 and 3"):
             with self.subTest(span=span):

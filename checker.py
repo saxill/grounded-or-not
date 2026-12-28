@@ -83,17 +83,32 @@ def judge(claim, references):
     return {"claim": claim, "verdict": verdict, "evidence": evidence, "reason": reason}
 
 
-def check(reference, answer):
+def check(reference, answer, required=""):
     references = [(s, content_words(s)) for s in sentences(reference)]
-    return [judge(claim, references) for claim in sentences(answer)]
+    answer_sentences = sentences(answer)
+    claims = [judge(claim, references) for claim in answer_sentences]
+    facts = [line.strip() for line in required.splitlines() if line.strip()]
+    if not facts:
+        return claims
+
+    # For coverage the answer supplies the evidence, not the policy.
+    evidence = [(s, content_words(s)) for s in answer_sentences]
+    coverage = []
+    for fact in facts:
+        result = judge(fact, evidence)
+        status = "covered" if result["verdict"] == "supported" else "missing"
+        coverage.append({"fact": fact, "status": status, "reason": result["reason"]})
+    return {"claims": claims, "required_facts": coverage}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("answer", type=Path)
+    parser.add_argument("--required", type=Path, metavar="FILE", help="One required fact per line")
     args = parser.parse_args()
     reference = args.reference.read_text(encoding="utf-8")
     answer = args.answer.read_text(encoding="utf-8")
-    results = check(reference, answer)
+    required = args.required.read_text(encoding="utf-8") if args.required else ""
+    results = check(reference, answer, required)
     print(json.dumps(results, ensure_ascii=False, indent=2))

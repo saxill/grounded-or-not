@@ -16,6 +16,18 @@ The three verdicts are `supported`, `unsupported` and `partial`, in that order. 
 
 To check your own text, replace the two paths with your UTF-8 policy and answer files, in that order.
 
+## Required facts (optional)
+
+Enter one fact per line in the demo's **Required facts** box or save them in a UTF-8 file and pass it with `--required`. Blank lines are ignored.
+
+```sh
+python3 checker.py examples/reference.txt examples/answers.txt --required required.txt
+```
+
+The checker compares each fact with the answer's sentences using the same rules it uses for claims. Only `supported` counts as `covered`. A partial match, a contradiction or no match counts as `missing`.
+
+With facts, the CLI returns the usual results under `claims` and a `required_facts` list with each fact, status and reason. Omit the file or leave it blank to get the original list of claims.
+
 ## Rules
 
 1. Split both texts at a period, question mark or exclamation mark followed by whitespace. Keep clauses together.
@@ -30,6 +42,8 @@ To check your own text, replace the two paths with your UTF-8 policy and answer 
 | Below 60%, no content words or no reference | unsupported |
 
 ## Limitations
+
+A reworded fact may be marked `missing` even when the answer includes it.
 
 The checker leaves ranges (“2 to 3 weeks”), fractions (“1/2 week”) and compound number words (“twenty-one weeks”) as written. It compares these expressions literally and does no arithmetic on them. Equivalent wording can therefore get a different verdict.
 

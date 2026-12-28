@@ -17,6 +17,9 @@
     p { color: #506361; margin: 10px 0 32px; }
     .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     label { display: grid; gap: 8px; font-weight: 650; }
+    .required { grid-column: 1 / -1; }
+    .required small { font-weight: normal; }
+    #required { min-height: 88px; }
     textarea {
       width: 100%; min-height: 174px; resize: vertical;
       padding: 16px; border: 1px solid #bacac4; border-radius: 10px;
@@ -41,8 +44,8 @@
       grid-row: span 2; place-self: start; font-size: 14px; text-transform: capitalize;
       border-radius: 20px; padding: 3px 12px; font-weight: 600;
     }
-    .supported { color: #075a43; background: #d9f1e4; }
-    .unsupported { color: #982f2d; background: #fce2df; }
+    .supported, .covered { color: #075a43; background: #d9f1e4; }
+    .unsupported, .missing { color: #982f2d; background: #fce2df; }
     .partial { color: #805100; background: #ffedc6; }
     @media (max-width: 740px) {
       .inputs, li { grid-template-columns: 1fr; }
@@ -64,39 +67,50 @@
 You can keep a book for 30 days.
 You can keep a book for 14 days at any branch.</textarea>
       </label>
+      <label class="required">
+        <span>Required facts <small>(optional, one per line)</small></span>
+        <textarea id="required" rows="2" spellcheck="false"></textarea>
+      </label>
     </div>
     <div class="actions">
       <button disabled>Check</button>
       <span id="status" role="status">Loading Python and the checker…</span>
     </div>
-    <section aria-live="polite" hidden>
-      <h2>Results</h2>
-      <ul></ul>
-    </section>
+    <div id="results" aria-live="polite" hidden>
+      <section id="claims">
+        <h2>Results</h2>
+        <ul></ul>
+      </section>
+      <section id="coverage">
+        <h2>Required facts</h2>
+        <ul></ul>
+      </section>
+    </div>
   </main>
   <script type="module">
     const policy = document.querySelector("#policy");
     const answer = document.querySelector("#answer");
+    const required = document.querySelector("#required");
     const button = document.querySelector("button");
     const status = document.querySelector("#status");
-    const results = document.querySelector("section");
-    const list = document.querySelector("ul");
+    const results = document.querySelector("#results");
 
-    function render(rows) {
+    function render(section, rows) {
+      const list = section.querySelector("ul");
       list.replaceChildren();
-      for (const {claim, verdict, reason} of rows) {
+      for (const row of rows) {
         const item = document.createElement("li");
         const badge = document.createElement("strong");
         const text = document.createElement("span");
         const detail = document.createElement("small");
-        badge.className = verdict;
-        badge.textContent = verdict;
-        text.textContent = claim;
-        detail.textContent = reason;
+        badge.className = row.verdict ?? row.status;
+        badge.textContent = row.verdict ?? row.status;
+        text.textContent = row.claim ?? row.fact;
+        detail.textContent = row.reason;
         item.append(badge, text, detail);
         list.append(item);
       }
-      results.hidden = !rows.length;
+      section.hidden = !rows.length;
     }
 
     try {
@@ -110,8 +124,11 @@ You can keep a book for 14 days at any branch.</textarea>
         status.textContent = "";
         let rows;
         try {
-          rows = checker.check(policy.value, answer.value);
-          render(rows.toJs({dict_converter: Object.fromEntries}));
+          rows = checker.check(policy.value, answer.value, required.value);
+          const data = rows.toJs({dict_converter: Object.fromEntries});
+          render(document.querySelector("#claims"), data.claims ?? data);
+          render(document.querySelector("#coverage"), data.required_facts ?? []);
+          results.hidden = false;
         } catch {
           results.hidden = true;
           status.textContent = "Could not check this text.";
