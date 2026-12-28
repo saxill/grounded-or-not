@@ -1,8 +1,12 @@
 # Grounded or Not
 
-Check each sentence of an AI answer against a policy. The checker runs offline with Python 3 and the standard library.
+Check each sentence of an AI answer against a policy.
 
-From the repository root, run the included library examples with one command.
+[Try the live demo](https://saxill.github.io/grounded-or-not/). The page loads Pyodide from a CDN and runs the same `checker.py` in your browser. Your policy and answer stay in the browser.
+
+## Run locally
+
+The command-line checker runs offline with Python 3 and the standard library. From the repository root, run the included library examples with one command.
 
 ```sh
 python3 checker.py examples/reference.txt examples/answers.txt

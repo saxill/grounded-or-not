@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grounded or Not</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #f7f8f5; color: #172f2e;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main { width: min(940px, 90%); margin: clamp(32px, 7vh, 80px) auto; }
+    h1, h2 { font-family: Georgia, serif; font-weight: normal; margin: 0; }
+    h1 { font-size: clamp(36px, 6vw, 52px); line-height: 1.1; letter-spacing: -0.04em; }
+    h1 em { color: #11705c; }
+    p { color: #506361; margin: 10px 0 32px; }
+    .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    label { display: grid; gap: 8px; font-weight: 650; }
+    textarea {
+      width: 100%; min-height: 174px; resize: vertical;
+      padding: 16px; border: 1px solid #bacac4; border-radius: 10px;
+      color: inherit; background: white; font: 400 16px/1.65 system-ui, sans-serif;
+    }
+    :focus-visible { outline: 3px solid #5cb69e; outline-offset: 3px; }
+    .actions { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+    button {
+      background: #09644f; color: white; font: inherit; font-weight: 650;
+      padding: 11px 36px; border: 0; border-radius: 8px; cursor: pointer;
+    }
+    button:hover:enabled { background: #074b3c; }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    #status, small { color: #566765; font-size: 14px; }
+    h2 { margin: 32px 0 10px; font-size: 28px; letter-spacing: -0.03em; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: grid; grid-template-columns: 145px 1fr; gap: 3px 12px;
+      padding: 18px 0; border-top: 1px solid #d4ded9; overflow-wrap: anywhere;
+    }
+    strong {
+      grid-row: span 2; place-self: start; font-size: 14px; text-transform: capitalize;
+      border-radius: 20px; padding: 3px 12px; font-weight: 600;
+    }
+    .supported { color: #075a43; background: #d9f1e4; }
+    .unsupported { color: #982f2d; background: #fce2df; }
+    .partial { color: #805100; background: #ffedc6; }
+    @media (max-width: 740px) {
+      .inputs, li { grid-template-columns: 1fr; }
+      textarea { min-height: 144px; }
+      strong { grid-row: auto; margin-bottom: 5px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Grounded <em>or</em> Not</h1>
+    <p>Check each claim in an AI answer against your policy.</p>
+    <div class="inputs">
+      <label>Policy
+        <textarea id="policy" spellcheck="false">You can keep a book for 14 days. Food is not allowed in the reading room.</textarea>
+      </label>
+      <label>AI answer
+        <textarea id="answer" spellcheck="false">You can keep a book for 14 days.
+You can keep a book for 30 days.
+You can keep a book for 14 days at any branch.</textarea>
+      </label>
+    </div>
+    <div class="actions">
+      <button disabled>Check</button>
+      <span id="status" role="status">Loading Python and the checker…</span>
+    </div>
+    <section aria-live="polite" hidden>
+      <h2>Results</h2>
+      <ul></ul>
+    </section>
+  </main>
+  <script type="module">
+    const policy = document.querySelector("#policy");
+    const answer = document.querySelector("#answer");
+    const button = document.querySelector("button");
+    const status = document.querySelector("#status");
+    const results = document.querySelector("section");
+    const list = document.querySelector("ul");
+
+    function render(rows) {
+      list.replaceChildren();
+      for (const {claim, verdict, reason} of rows) {
+        const item = document.createElement("li");
+        const badge = document.createElement("strong");
+        const text = document.createElement("span");
+        const detail = document.createElement("small");
+        badge.className = verdict;
+        badge.textContent = verdict;
+        text.textContent = claim;
+        detail.textContent = reason;
+        item.append(badge, text, detail);
+        list.append(item);
+      }
+      results.hidden = !rows.length;
+    }
+
+    try {
+      const {loadPyodide} = await import("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.mjs");
+      const [python, source] = await Promise.all([loadPyodide(), fetch("./checker.py")]);
+      if (!source.ok) throw new Error("Could not load checker.py");
+      python.FS.writeFile("checker.py", await source.text());
+      const checker = python.pyimport("checker");
+
+      function check() {
+        status.textContent = "";
+        let rows;
+        try {
+          rows = checker.check(policy.value, answer.value);
+          render(rows.toJs({dict_converter: Object.fromEntries}));
+        } catch {
+          results.hidden = true;
+          status.textContent = "Could not check this text.";
+        } finally {
+          rows?.destroy();
+        }
+      }
+
+      document.querySelector(".inputs").addEventListener("input", () => results.hidden = true);
+      button.addEventListener("click", check);
+      button.disabled = false;
+      check();
+    } catch {
+      status.textContent = "Could not load the checker. Refresh the page to try again.";
+    }
+  </script>
+</body>
+</html>
