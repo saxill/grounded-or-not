@@ -12,6 +12,11 @@ STOPWORDS = set("""
     am is are was were be been being do does did have has had can may will
 """.split())
 NEGATIONS = {"no", "not", "never", "without", "neither", "nor"}
+NUMBER_WORDS = {
+    word: str(n) for n, word in enumerate(
+        "one two three four five six seven eight nine ten eleven twelve".split(), 1
+    )
+}
 PARTIAL_THRESHOLD = 0.60
 
 
@@ -21,7 +26,13 @@ def sentences(text):
 
 def content_words(sentence):
     text = re.sub(r"\b(?:cannot|\w+n['’]t)\b", "not", sentence.casefold())
-    return set(re.findall(r"\d+(?:[.,]\d+)*%?|\w+", text)) - STOPWORDS
+    words = []
+    for token in re.findall(r"\d+(?:[.,]\d+)*%?|\w+", text):
+        if token in {"week", "weeks"} and words and words[-1].isdecimal():
+            words[-1] = str(int(words[-1]) * 7)
+            token = "days"
+        words.append(NUMBER_WORDS.get(token, token))
+    return set(words) - STOPWORDS
 
 
 def numbers(words):

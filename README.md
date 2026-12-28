@@ -15,7 +15,7 @@ To check your own text, replace the two paths with your UTF-8 policy and answer 
 ## Rules
 
 1. Split both texts at a period, question mark or exclamation mark followed by whitespace. Keep clauses together.
-2. Ignore case, remove the stopwords listed in `checker.py` and count each distinct content word once. Numbers count as words.
+2. Ignore case, convert number words from “one” through “twelve” to digits and convert whole weeks to days in both texts. For example, “two weeks” and “14 days” match. Remove the stopwords listed in `checker.py` and count each distinct content word once.
 3. Divide the number of shared words by the number of claim words. Use the highest score from any single policy sentence. The first sentence wins ties.
 4. A conflict overrides the score. When both sentences contain numbers, any claim number missing from the matched sentence means **unsupported**. Negation in only one sentence also means **unsupported**. The checker recognizes `no`, `not`, `never`, `without`, `neither`, `nor`, `cannot` and contractions ending in `n't`.
 
@@ -27,7 +27,7 @@ To check your own text, replace the two paths with your UTF-8 policy and answer 
 
 ## Limitations
 
-The checker marks “You may hold on to a book for two weeks” as **unsupported** against “You can keep a book for 14 days”, although the claim is true. Only “book” matches, so the overlap is 1/4 (25%). The checker doesn't recognize “hold on to” as “keep” or “two weeks” as “14 days”.
+The checker still misses rewordings such as “hold on to” for “keep”. It marks “You may hold on to a book for two weeks” as **partial** against “You can keep a book for 14 days”. After conversion, “book”, “14” and “days” match, but “hold” does not (3/4, or 75%).
 
 Word overlap can also miss omitted restrictions and changes in word order.
 
