@@ -27,6 +27,8 @@ To check your own text, replace the two paths with your UTF-8 policy and answer 
 
 ## Limitations
 
+The checker leaves ranges (“2 to 3 weeks”), fractions (“1/2 week”) and compound number words (“twenty-one weeks”) as written. It compares these expressions literally and does no arithmetic on them. Equivalent wording can therefore get a different verdict.
+
 The checker still misses rewordings such as “hold on to” for “keep”. It marks “You may hold on to a book for two weeks” as **partial** against “You can keep a book for 14 days”. After conversion, “book”, “14” and “days” match, but “hold” does not (3/4, or 75%).
 
 Word overlap can also miss omitted restrictions and changes in word order.

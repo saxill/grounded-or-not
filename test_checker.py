@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from checker import check
+from checker import check, content_words
 
 
 EXAMPLES = json.loads(Path(__file__).with_name("examples.json").read_text(encoding="utf-8"))
@@ -39,3 +39,27 @@ class CheckerTests(unittest.TestCase):
         result, = check(EXAMPLES["reference"], "The bus leaves at noon.")
         self.assertEqual(result["verdict"], "unsupported")
         self.assertEqual(result["evidence"], "")
+
+    def test_week_range(self):
+        for span in ("2 to 3", "2-3", "2–3", "two to three", "between 2 and 3"):
+            with self.subTest(span=span):
+                policy = f"Processing takes {span} weeks."
+                self.assertIn(span, content_words(policy))
+                result, = check(policy, "Processing takes 2 to 21 days.")
+                self.assertEqual(result["verdict"], "unsupported")
+
+    def test_fractional_week(self):
+        for fraction in ("1/2", "1 / 2", "1⁄2", "one-half"):
+            with self.subTest(fraction=fraction):
+                policy = f"Loans last {fraction} week."
+                self.assertIn(fraction, content_words(policy))
+                result, = check(policy, "Loans last 14 days.")
+                self.assertEqual(result["verdict"], "unsupported")
+
+    def test_compound_number(self):
+        for number in ("twenty-one", "twenty one", "one hundred and one"):
+            with self.subTest(number=number):
+                policy = f"You must wait {number} weeks."
+                self.assertIn(number, content_words(policy))
+                result, = check(policy, "You must wait 7 days.")
+                self.assertEqual(result["verdict"], "unsupported")

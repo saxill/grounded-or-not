@@ -19,6 +19,21 @@ NUMBER_WORDS = {
 }
 PARTIAL_THRESHOLD = 0.60
 
+# Keep ranges, fractions and compound numbers together as literal tokens.
+# Only a standalone number can then trigger the week-to-day conversion.
+NUMBER_PART = (
+    rf"(?:\d+(?:[.,]\d+)*|{'|'.join(NUMBER_WORDS)}|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"(?:hundred|thousand|million)(?:\s+and)?|(?:and\s+a\s+)?half|thirds?|quarters?)"
+)
+RANGE_SEPARATOR = r"(?:\s+weeks?)?(?:\s*[-‐‑–—]\s*|\s+(?:to|through)\s+)"
+TOKENS = re.compile(
+    rf"\bbetween\s+{NUMBER_PART}(?:\s+weeks?)?\s+and\s+{NUMBER_PART}\b"
+    rf"|\b{NUMBER_PART}(?:(?:{RANGE_SEPARATOR}|\s*[/⁄]\s*|\s+){NUMBER_PART})+\b"
+    r"|\d+(?:[.,]\d+)*%?|\w+"
+)
+
 
 def sentences(text):
     return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
@@ -27,7 +42,7 @@ def sentences(text):
 def content_words(sentence):
     text = re.sub(r"\b(?:cannot|\w+n['’]t)\b", "not", sentence.casefold())
     words = []
-    for token in re.findall(r"\d+(?:[.,]\d+)*%?|\w+", text):
+    for token in TOKENS.findall(text):
         if token in {"week", "weeks"} and words and words[-1].isdecimal():
             words[-1] = str(int(words[-1]) * 7)
             token = "days"
